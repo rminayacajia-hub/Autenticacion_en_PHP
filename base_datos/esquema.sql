@@ -114,7 +114,7 @@ CREATE TABLE tokens_recordame (
     usuario_id INT NOT NULL,
     
     -- Selector público del token. Se almacena en la cookie del cliente.
-    -- Longitud: 16 caracteres hex (8 bytes). Es público pero único.
+    -- Longitud: 32 caracteres hex (16 bytes). Es público pero único.
     selector VARCHAR(32) NOT NULL UNIQUE,
     
     -- Hash del token completo (validator). Se almacena en la base de datos.
@@ -216,17 +216,25 @@ ORDER BY s.fecha_actividad DESC;
 DELIMITER //
 CREATE PROCEDURE limpiar_sesiones_inactivas()
 BEGIN
+    DECLARE sesiones_eliminadas INT DEFAULT 0;
+    DECLARE tokens_eliminados INT DEFAULT 0;
+
     -- Eliminar sesiones inactivas (más de 30 minutos sin actividad)
     DELETE FROM sesiones_usuario 
     WHERE fecha_actividad < DATE_SUB(NOW(), INTERVAL 30 MINUTE);
+    SET sesiones_eliminadas = ROW_COUNT();
     
     -- Eliminar tokens de "Recordarme" caducados
     DELETE FROM tokens_recordame 
     WHERE fecha_expiracion < NOW();
+    SET tokens_eliminados = ROW_COUNT();
     
-    -- Opcional: Registrar limpieza en un log de auditoría
-    INSERT INTO auditoria_sesiones (accion, registros_eliminados, fecha_ejecucion)
-    VALUES ('Limpieza automática de sesiones y tokens', ROW_COUNT(), NOW());
+    INSERT INTO auditoria_sesiones (accion, detalles, fecha_ejecucion)
+    VALUES (
+        'Limpieza automática de sesiones y tokens',
+        CONCAT('Sesiones eliminadas: ', sesiones_eliminadas, '; tokens eliminados: ', tokens_eliminados),
+        NOW()
+    );
 END //
 DELIMITER ;
 
